@@ -143,6 +143,17 @@ button:disabled {
   color: #374151;
 }
 
+.assistBadge.fallback {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.fallbackNote {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  color: #7f1d1d;
+}
+
 .changedItem {
   border: 1px solid #fde68a;
   background: #fffbeb;
@@ -194,4 +205,54 @@ button:disabled {
 
 .error {
   color: #b91c1c;
+}
+
+.auditSection {
+  border: 1px dashed #94a3b8;
+  background: #f8fafc;
+}
+
+.auditIntro {
+  margin-top: 0;
+}
+
+.inlineCode {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+  background: #e2e8f0;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.auditToolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.btnSecondary {
+  background: #fff;
+  color: #111827;
+  border: 1px solid #cbd5e1;
+}
+
+.btnSecondary:hover:not(:disabled) {
+  background: #f1f5f9;
+}
+
+.auditPre {
+  margin: 0;
+  padding: 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  max-height: 420px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
 }

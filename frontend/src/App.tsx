@@ -4,10 +4,28 @@ import { RefactorResult, SessionSignals, WorkoutPlan } from "./types";
 
 const API_BASE = "http://localhost:4000/api";
 
+type ScenarioKey = "default" | "warmup_readiness_dip" | "severe_work_set_fatigue" | "custom";
+
+function scenarioLabel(key: ScenarioKey): string {
+  switch (key) {
+    case "default":
+      return "Baseline scenario";
+    case "warmup_readiness_dip":
+      return "Warmup readiness dip scenario";
+    case "severe_work_set_fatigue":
+      return "Severe systemic fatigue scenario";
+    default:
+      return "Custom edited scenario";
+  }
+}
+
 function App() {
   const [plan, setPlan] = useState<WorkoutPlan | null>(null);
   const [signals, setSignals] = useState<SessionSignals>(defaultSignals);
   const [result, setResult] = useState<RefactorResult | null>(null);
+  const [selectedScenarioKey, setSelectedScenarioKey] = useState<ScenarioKey>("default");
+  const [auditJsonText, setAuditJsonText] = useState<string | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState(false);
   const [demoScenarios, setDemoScenarios] = useState<Record<string, SessionSignals>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,8 +54,14 @@ function App() {
         body: JSON.stringify(signals)
       });
       if (!res.ok) throw new Error("Request failed");
-      const data = (await res.json()) as RefactorResult;
+      const rawBody = await res.text();
+      const data = JSON.parse(rawBody) as RefactorResult;
       setResult(data);
+      try {
+        setAuditJsonText(JSON.stringify(JSON.parse(rawBody), null, 2));
+      } catch {
+        setAuditJsonText(rawBody);
+      }
     } catch {
       setError("Unable to run refactor agent.");
     } finally {
@@ -45,10 +69,23 @@ function App() {
     }
   };
 
+  const copyAuditJson = async () => {
+    if (!auditJsonText) return;
+    try {
+      await navigator.clipboard.writeText(auditJsonText);
+      setCopyFeedback(true);
+      window.setTimeout(() => setCopyFeedback(false), 2000);
+    } catch {
+      setError("Could not copy to clipboard.");
+    }
+  };
+
   const updateNumber = (key: keyof SessionSignals, value: string) => {
+    setSelectedScenarioKey("custom");
     setSignals((prev) => ({ ...prev, [key]: Number(value) }));
   };
   const updateText = (key: keyof SessionSignals, value: string) => {
+    setSelectedScenarioKey("custom");
     setSignals((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -62,6 +99,16 @@ function App() {
     if (from.reps !== to.reps) changes.push(`reps ${from.reps} → ${to.reps}`);
     if (from.load !== to.load) changes.push(`load ${from.load}kg → ${to.load}kg`);
     return changes;
+  };
+
+  const getDecisionStatus = (r: RefactorResult) => {
+    if (r.llm_planning_applied) {
+      return { label: "LLM-assisted planning applied", variant: "llm" as const };
+    }
+    if (r.llm_refactor_needed && !r.llm_planning_applied) {
+      return { label: "LLM requested; deterministic fallback applied", variant: "fallback" as const };
+    }
+    return { label: "Rules-only result", variant: "rules" as const };
   };
 
   if (!plan) return <div className="container">Loading workout plan...</div>;
@@ -136,12 +183,13 @@ function App() {
               Issue Stage
               <select
                 value={signals.issue_stage}
-                onChange={(e) =>
+                onChange={(e) => {
+                  setSelectedScenarioKey("custom");
                   setSignals((prev) => ({
                     ...prev,
                     issue_stage: e.target.value as SessionSignals["issue_stage"]
-                  }))
-                }
+                  }));
+                }}
               >
                 <option value="warmup">warmup</option>
                 <option value="work_set">work_set</option>
@@ -151,7 +199,10 @@ function App() {
               <input
                 type="checkbox"
                 checked={signals.low_back_fatigue}
-                onChange={(e) => setSignals((prev) => ({ ...prev, low_back_fatigue: e.target.checked }))}
+                onChange={(e) => {
+                  setSelectedScenarioKey("custom");
+                  setSignals((prev) => ({ ...prev, low_back_fatigue: e.target.checked }));
+                }}
               />
               Low Back Fatigue
             </label>
@@ -159,25 +210,46 @@ function App() {
               <input
                 type="checkbox"
                 checked={signals.knee_irritation}
-                onChange={(e) => setSignals((prev) => ({ ...prev, knee_irritation: e.target.checked }))}
+                onChange={(e) => {
+                  setSelectedScenarioKey("custom");
+                  setSignals((prev) => ({ ...prev, knee_irritation: e.target.checked }));
+                }}
               />
               Knee Irritation
             </label>
           </div>
         </div>
         <div className="demoRow">
-          <button type="button" onClick={() => setSignals(defaultSignals)}>Use Default</button>
           <button
             type="button"
-            onClick={() => demoScenarios.warmup_issue_only && setSignals(demoScenarios.warmup_issue_only)}
+            onClick={() => {
+              setSelectedScenarioKey("default");
+              setSignals(defaultSignals);
+            }}
           >
-            Demo: Warmup Issue Only
+            Use Default
           </button>
           <button
             type="button"
-            onClick={() => demoScenarios.severe_work_set_fatigue && setSignals(demoScenarios.severe_work_set_fatigue)}
+            onClick={() => {
+              if (demoScenarios.warmup_readiness_dip) {
+                setSelectedScenarioKey("warmup_readiness_dip");
+                setSignals(demoScenarios.warmup_readiness_dip);
+              }
+            }}
           >
-            Demo: Severe Work Set Fatigue
+            Demo: Warmup readiness dip
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (demoScenarios.severe_work_set_fatigue) {
+                setSelectedScenarioKey("severe_work_set_fatigue");
+                setSignals(demoScenarios.severe_work_set_fatigue);
+              }
+            }}
+          >
+            Demo: Severe systemic fatigue
           </button>
         </div>
         <button onClick={runAgent} disabled={loading}>
@@ -209,15 +281,19 @@ function App() {
           </>
         ) : (
           <>
+            {(() => {
+              const status = getDecisionStatus(result);
+              return (
             <div className="summaryPanel">
               <h3>Decision Summary</h3>
               <div className="statusRow">
-                {result.llm_planning_applied ? (
-                  <span className="assistBadge llm">LLM-assisted refactor</span>
-                ) : (
-                  <span className="assistBadge rules">Rules-only result</span>
-                )}
+                <span className={`assistBadge ${status.variant}`}>{status.label}</span>
               </div>
+              {status.variant === "fallback" && (
+                <p className="fallbackNote">
+                  The agent escalated to LLM planning, but the response was rejected by validation, so deterministic refactoring was used.
+                </p>
+              )}
               <p><strong>change_scope:</strong> {result.change_scope}</p>
               <p><strong>reason_codes:</strong> {result.reason_codes.join(", ") || "none"}</p>
               <p><strong>llm_refactor_needed:</strong> {result.llm_refactor_needed ? "yes" : "no"}</p>
@@ -227,6 +303,8 @@ function App() {
                 <p className="noIntervention"><strong>No intervention needed</strong></p>
               )}
             </div>
+              );
+            })()}
 
             <div className="comparisonLayout">
               <div className="subCard">
@@ -274,6 +352,25 @@ function App() {
             </div>
           </>
         )}
+      </section>
+
+      <section className="card auditSection">
+        <h2>Backend response JSON (audit)</h2>
+        <p className="note auditIntro">
+          Proof of work: exact backend response JSON returned by{" "}
+          <code className="inlineCode">POST /api/refactor</code> for the currently selected scenario (
+          <strong>{scenarioLabel(selectedScenarioKey)}</strong>). The payload is formatted for readability, and{" "}
+          <strong>Copy JSON</strong> copies this exact text for documentation or screenshots.
+        </p>
+        <div className="auditToolbar">
+          <button type="button" className="btnSecondary" onClick={copyAuditJson} disabled={!auditJsonText}>
+            {copyFeedback ? "Copied!" : "Copy JSON"}
+          </button>
+        </div>
+        <pre className="auditPre" tabIndex={0}>
+          {auditJsonText ??
+            "// Select a scenario, then run Refactor Agent to display the exact backend response JSON."}
+        </pre>
       </section>
 
       {error && <p className="error">{error}</p>}
