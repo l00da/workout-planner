@@ -121,6 +121,28 @@ button:disabled {
   margin-bottom: 12px;
 }
 
+.statusRow {
+  margin-bottom: 8px;
+}
+
+.assistBadge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.assistBadge.llm {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.assistBadge.rules {
+  background: #e5e7eb;
+  color: #374151;
+}
+
 .changedItem {
   border: 1px solid #fde68a;
   background: #fffbeb;

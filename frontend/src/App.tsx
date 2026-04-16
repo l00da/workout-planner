@@ -211,10 +211,17 @@ function App() {
           <>
             <div className="summaryPanel">
               <h3>Decision Summary</h3>
+              <div className="statusRow">
+                {result.llm_planning_applied ? (
+                  <span className="assistBadge llm">LLM-assisted refactor</span>
+                ) : (
+                  <span className="assistBadge rules">Rules-only result</span>
+                )}
+              </div>
               <p><strong>change_scope:</strong> {result.change_scope}</p>
               <p><strong>reason_codes:</strong> {result.reason_codes.join(", ") || "none"}</p>
               <p><strong>llm_refactor_needed:</strong> {result.llm_refactor_needed ? "yes" : "no"}</p>
-              <p><strong>llm_planning_applied:</strong> {result.llm_planning_applied ? "yes (mock)" : "no"}</p>
+              <p><strong>llm_planning_applied:</strong> {result.llm_planning_applied ? "yes" : "no"}</p>
               <p><strong>summary_message:</strong> {result.summary_message}</p>
               {result.change_scope === "none" && (
                 <p className="noIntervention"><strong>No intervention needed</strong></p>

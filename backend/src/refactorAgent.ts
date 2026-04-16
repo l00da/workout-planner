@@ -1,11 +1,11 @@
 import { RefactorResult, SessionSignals, WorkoutPlan } from "./types.js";
 import { evaluateInterventionScope } from "./rulesEngine.js";
 import { buildRefactorPrompt } from "./llmPromptBuilder.js";
-import { runMockLlmPlanner } from "./mockLlmClient.js";
+import { PlannerLlmClient, runPlanningLlm } from "./llmClient.js";
 import { validateLlmRefactorResponse } from "./llmResponseSchema.js";
 
 interface AgentOptions {
-  llmClient?: typeof runMockLlmPlanner;
+  llmClient?: PlannerLlmClient;
 }
 
 export async function runWorkoutRefactorAgent(
@@ -50,7 +50,7 @@ export async function runWorkoutRefactorAgent(
 
   // LLM planning layer: only runs when deterministic rules indicate broader refactor.
   let llmPlanningApplied = false;
-  const llmClient = options?.llmClient ?? runMockLlmPlanner;
+  const llmClient = options?.llmClient ?? runPlanningLlm;
   if (rules.llm_refactor_needed) {
     try {
       const prompt = buildRefactorPrompt(originalPlan, signals, rules);
@@ -60,6 +60,8 @@ export async function runWorkoutRefactorAgent(
         llmPlanningApplied = true;
         revisedPlan.exercises = llmRaw.revised_exercises.map((e) => ({ ...e }));
         rationale.splice(0, rationale.length, ...llmRaw.rationale);
+      } else {
+        console.warn("[llm] planning response failed schema validation; falling back to deterministic result");
       }
     } catch {
       // Fallback path: keep deterministic output if the planning client fails.
